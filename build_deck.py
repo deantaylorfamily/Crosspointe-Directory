@@ -22,6 +22,14 @@ TITLE_RE = re.compile(r"^[A-Z][A-Za-z.'\-]*( |$)")
 def parse_entry(lines, congregation):
     """Parse one family entry from its block of lines."""
     title = lines[0].strip()
+    # Address (or "Serving in ..." line) follows the title; a school name
+    # may follow the address for students. Used as a hint on photo-less cards.
+    hint_lines = []
+    for ln in lines[1:3]:
+        s = ln.strip()
+        if ":" in s or "@" in s or s.startswith("Children"):
+            break
+        hint_lines.append(s)
     body = "\n".join(lines[1:])
     children = []
     m = re.search(r"Children:(.*)", body, re.S)
@@ -40,6 +48,7 @@ def parse_entry(lines, congregation):
         "children": children,
         "single": single,
         "congregation": congregation,
+        "hint": " — ".join(hint_lines),
     }
 
 
@@ -97,7 +106,7 @@ def prepare_photo(page_num, last_name):
 
 
 MODEL = genanki.Model(
-    1607392319571,
+    1607392319572,
     "Crosspointe Directory Person",
     fields=[
         {"name": "Photo"},
@@ -105,14 +114,17 @@ MODEL = genanki.Model(
         {"name": "Adults"},
         {"name": "Children"},
         {"name": "Congregation"},
+        {"name": "Hint"},
     ],
     templates=[
         {
             "name": "Adults",
             "qfmt": (
-                "{{#Photo}}{{Photo}}<br>{{/Photo}}"
-                "<div class='q'>{{^Photo}}The <b>{{LastName}}</b> household — {{/Photo}}"
-                "Who {{#Photo}}is this{{/Photo}}{{^Photo}}are they{{/Photo}}? (adults)</div>"
+                "{{#Photo}}{{Photo}}<br>"
+                "<div class='q'>Who is this? (adults)</div>{{/Photo}}"
+                "{{^Photo}}<div class='q'>The <b>{{LastName}}</b> household"
+                "<br><span class='hint'>{{Hint}}</span>"
+                "<br>Who are they? (adults)</div>{{/Photo}}"
             ),
             "afmt": (
                 "{{FrontSide}}<hr id='answer'>"
@@ -140,6 +152,7 @@ img { max-width: 95%; max-height: 420px; border-radius: 8px; }
 .q { margin-top: 12px; color: #555; font-size: 19px; }
 .a { margin-top: 8px; }
 .cong { margin-top: 6px; font-size: 15px; color: #888; font-variant: small-caps; }
+.hint { font-size: 16px; color: #977b3f; font-style: italic; }
 """,
 )
 
@@ -190,7 +203,8 @@ def main():
                 deck_id = 2026431004
             note = genanki.Note(
                 model=MODEL,
-                fields=[photo, entry["last_name"], entry["adults"], kids, congregation],
+                fields=[photo, entry["last_name"], entry["adults"], kids, congregation,
+                        "" if photo else entry["hint"]],
                 tags=["single" if entry["single"] else "family"],
                 guid=genanki.guid_for("crosspointe2026", entry["title"]),
             )
